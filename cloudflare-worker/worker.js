@@ -1,4 +1,4 @@
-// fahadai-news worker — v9 (Pomelli Catalog UI)
+// fahadai-news worker — v9.1 (Pomelli Catalog UI)
 // الواجهة الإخبارية الجديدة مدمجة مباشرة في الـ Worker
 
 // ─── Utils ───────────────────────────────────────────────────────────────────
