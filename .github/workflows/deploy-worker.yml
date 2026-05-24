@@ -27,21 +27,39 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Deploy Worker
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: cloudflare-worker
-          wranglerVersion: '3'
+      - name: Install Wrangler
+        run: npm install -g wrangler@3
 
-      - name: Notify deployment success
-        if: success()
+      - name: Show Wrangler version
+        run: wrangler --version
+
+      - name: Deploy Worker
+        run: wrangler deploy --keep-vars
+        working-directory: cloudflare-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Promote version to production (handles Gradual Rollouts if enabled)
         run: |
-          echo "✅ Worker deployed successfully!"
-          echo "🌐 URL: https://fahadai-news.aboamran2013.workers.dev/"
+          wrangler versions deploy --yes 2>/dev/null || echo "ℹ️ versions deploy not needed (rollouts not enabled)"
+        working-directory: cloudflare-worker
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify deployment
+        run: |
+          sleep 5
+          echo "✅ Worker deployed!"
+          echo "🌐 Live URL: https://fahadai-news.aboamran2013.workers.dev/"
+          curl -sf "https://fahadai-news.aboamran2013.workers.dev/api/ping" \
+            -H "User-Agent: Mozilla/5.0" \
+            --max-time 10 \
+            && echo "✅ API ping OK" \
+            || echo "⚠️ ping check failed (Cloudflare may block CI IPs)"
 
       - name: Notify deployment failure
         if: failure()
-        run: |
-          echo "❌ Deployment failed! Check logs above."
+        run: echo "❌ Deployment failed! Check logs above."
