@@ -579,6 +579,14 @@ async function handleApi(request, env, url) {
   if (path === "/api/backfill-images" && request.method === "POST") return handleBackfillImages(env);
   if (path === "/api/stats" && request.method === "GET") return handleStats(env);
   if (path === "/api/ping" && request.method === "GET") return json({ ok: true, has_db: !!env.DB, has_groq: !!env.GROQ_API_KEY, time: new Date().toISOString() });
+  if (path === "/api/debug" && request.method === "GET") {
+    try {
+      const count = await env.DB.prepare("SELECT COUNT(*) as n FROM articles").first();
+      const latest = await env.DB.prepare("SELECT id, translated_title, title, category, published_at FROM articles ORDER BY published_at DESC LIMIT 3").all();
+      const feeds = await env.DB.prepare("SELECT COUNT(*) as n FROM feeds WHERE active=1").first();
+      return new Response(JSON.stringify({ ok: true, article_count: count?.n, active_feeds: feeds?.n, latest_3: latest?.results, time: new Date().toISOString() }, null, 2), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    } catch(e) { return new Response(JSON.stringify({ ok: false, error: String(e) }, null, 2), { status: 500, headers: { "content-type": "application/json; charset=utf-8" } }); }
+  }
   return json({ error: "Not found" }, 404);
 }
 
