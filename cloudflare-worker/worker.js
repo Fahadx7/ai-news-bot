@@ -529,6 +529,8 @@ body{font-family:'IBM Plex Arabic',system-ui,sans-serif;background:var(--bg);col
 </div>
 <div id="toast" class="toast"></div>
 <script>
+window.onerror=function(msg,src,line,col,err){var b=document.getElementById('diag-banner');if(b){b.style.display='block';b.style.background='#4c0519';b.style.borderColor='#f43f5e';b.style.color='#fda4af';b.textContent='JS ERROR: '+msg+' (line '+line+')';}return false;};
+window.addEventListener('unhandledrejection',function(e){var b=document.getElementById('diag-banner');if(b){b.style.display='block';b.style.background='#4c0519';b.style.borderColor='#f43f5e';b.style.color='#fda4af';b.textContent='PROMISE REJECTED: '+(e.reason&&e.reason.message||String(e.reason));}});
 const CAT={ai:{label:'ذكاء اصطناعي',emoji:'🤖',cls:'b-ai'},saudi:{label:'سعودي',emoji:'🇸🇦',cls:'b-saudi'},economy:{label:'اقتصاد',emoji:'💰',cls:'b-economy'},global:{label:'عالمي',emoji:'🌍',cls:'b-global'},historical:{label:'تاريخي',emoji:'📜',cls:'b-historical'}};
 function catInfo(c){return CAT[c]||{label:c||'أخبار',emoji:'📰',cls:''}}
 let state={cat:'all',q:'',page:1,loading:false,hasMore:true};
