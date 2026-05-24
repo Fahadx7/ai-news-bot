@@ -575,6 +575,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/pipeline/run" && request.method === "POST") { const stats = await runPipeline(env); return json({ ok: true, stats }); }
   if (path === "/api/backfill-images" && request.method === "POST") return handleBackfillImages(env);
   if (path === "/api/stats" && request.method === "GET") return handleStats(env);
+  if (path === "/api/ping" && request.method === "GET") return json({ ok: true, has_db: !!env.DB, has_groq: !!env.GROQ_API_KEY, time: new Date().toISOString() });
   return json({ error: "Not found" }, 404);
 }
 
@@ -683,7 +684,12 @@ export default {
         const rateLimitResult = await env.API_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") || "unknown" });
         if (!rateLimitResult.success) return json({ error: "Too many requests" }, 429, corsHeaders(origin));
       } catch {}
-      const response = await handleApi(request, env, url);
+      let response;
+      try {
+        response = await handleApi(request, env, url);
+      } catch (err) {
+        response = json({ error: String(err), hint: err?.stack?.slice(0, 300) }, 500);
+      }
       const newHeaders = new Headers(response.headers);
       Object.entries(corsHeaders(origin)).forEach(([k, v]) => newHeaders.set(k, v));
       return new Response(response.body, { status: response.status, headers: newHeaders });
