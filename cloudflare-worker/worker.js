@@ -1,4 +1,4 @@
-// fahadai-news worker — v9.3 (fix: null-safe DOM refs, loadNews crash guard)
+// fahadai-news worker — v9.4 (fix: null-safe DOM refs, explicit CI deploy)
 // الواجهة الإخبارية الجديدة مدمجة مباشرة في الـ Worker
 
 // ─── Utils ───────────────────────────────────────────────────────────────────
