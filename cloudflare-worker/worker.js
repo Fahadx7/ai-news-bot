@@ -1,4 +1,4 @@
-// fahadai-news worker — v9.1 (Pomelli Catalog UI)
+// fahadai-news worker — v9.2 (fix: trending window, sort order, URL escaping)
 // الواجهة الإخبارية الجديدة مدمجة مباشرة في الـ Worker
 
 // ─── Utils ───────────────────────────────────────────────────────────────────
@@ -534,7 +534,7 @@ window.addEventListener('unhandledrejection',function(e){var b=document.getEleme
 const CAT={ai:{label:'ذكاء اصطناعي',emoji:'🤖',cls:'b-ai'},saudi:{label:'سعودي',emoji:'🇸🇦',cls:'b-saudi'},economy:{label:'اقتصاد',emoji:'💰',cls:'b-economy'},global:{label:'عالمي',emoji:'🌍',cls:'b-global'},historical:{label:'تاريخي',emoji:'📜',cls:'b-historical'}};
 function catInfo(c){return CAT[c]||{label:c||'أخبار',emoji:'📰',cls:''}}
 let state={cat:'all',q:'',page:1,loading:false,hasMore:true};
-function esc(t){if(!t)return'';return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function esc(t){if(!t)return'';return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 function ago(ts){const d=Math.floor(Date.now()/1000)-ts;if(d<60)return'الآن';if(d<3600)return Math.floor(d/60)+' د';if(d<86400)return Math.floor(d/3600)+' س';return Math.floor(d/86400)+' ي';}
 function impDots(n){n=Math.min(10,Math.max(1,n||5));const f=Math.round(n/2);return Array.from({length:5},(_,i)=>'<span class="imp-dot'+(i<f?' on':'')+'"></span>').join('');}
 function skeletonCards(n=6){return Array(n).fill(0).map(()=>'<div class="sk-card"><div class="skeleton sk-img"></div><div class="sk-body"><div class="skeleton sk-line sk-full"></div><div class="skeleton sk-line sk-3q"></div><div class="skeleton sk-line sk-half"></div></div></div>').join('');}
@@ -603,12 +603,13 @@ async function handleGetNews(request, env, url) {
     params.push(query + "*");
     if (category !== "all") { if (category === "global") { sql += " AND a.category NOT IN ('saudi', 'historical')"; } else { sql += " AND a.category = ?"; params.push(category); } }
     if (region) { sql += " AND a.region = ?"; params.push(region); }
-    sql += " ORDER BY a.published_at DESC LIMIT ? OFFSET ?";
+    sql += " ORDER BY COALESCE(a.created_at, a.published_at) DESC, a.published_at DESC LIMIT ? OFFSET ?";
   } else {
     sql = `SELECT id, source, source_url, url, title, translated_title, summary, translated_summary, tweet_text, image_url, video_url, category, region, company, hashtags, importance, published_at, created_at, views, shares FROM articles WHERE 1=1`;
     if (category !== "all") { if (category === "global") { sql += " AND category NOT IN ('saudi', 'historical')"; } else { sql += " AND category = ?"; params.push(category); } }
     if (region) { sql += " AND region = ?"; params.push(region); }
-    sql += " ORDER BY published_at DESC LIMIT ? OFFSET ?";
+    // ترتيب بـ created_at أولاً (وقت الإدراج في DB) ثم published_at كاحتياط
+    sql += " ORDER BY COALESCE(created_at, published_at) DESC, published_at DESC LIMIT ? OFFSET ?";
   }
   params.push(perPage, offset);
   const result = await env.DB.prepare(sql).bind(...params).all();
@@ -648,7 +649,8 @@ async function handleCategories(env) {
 }
 
 async function handleTrending(env) {
-  const result = await env.DB.prepare(`SELECT id, source, url, title, translated_title, translated_summary, tweet_text, image_url, category, region, company, hashtags, importance, published_at, views, shares FROM articles WHERE published_at > ? ORDER BY importance DESC, views DESC LIMIT 10`).bind(Math.floor(Date.now() / 1000) - 86400).all();
+  // نافذة 7 أيام بدل 24 ساعة لضمان ظهور نتائج دائماً
+  const result = await env.DB.prepare(`SELECT id, source, url, title, translated_title, translated_summary, tweet_text, image_url, category, region, company, hashtags, importance, published_at, views, shares FROM articles WHERE published_at > ? ORDER BY importance DESC, views DESC LIMIT 10`).bind(Math.floor(Date.now() / 1000) - 86400 * 7).all();
   return json({ articles: result.results.map(a => ({ ...a, hashtags: a.hashtags ? safeJsonParse(a.hashtags, []) : [] })) });
 }
 
