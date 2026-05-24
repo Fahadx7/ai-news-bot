@@ -86,12 +86,20 @@ REWRITE_SYSTEM = """أنت كاتب محتوى محترف لمنصات التو�
 3. جملة "ليه يهمك" (سطر واحد فقط)
 4. تصنيف: ["سعودي", "اقتصاد", "تقنية", "سياسة", "ذكاء اصطناعي", "علوم", "ترفيه"]
 5. إيموجي مناسب
-6. نسخة Twitter جاهزة (أقل من 250 حرف، تجمع كل شيء)
+6. هاشتاقات (3-4 هاشتاقات ذات صلة مباشرة بمحتوى الخبر)
+7. نسخة Twitter جاهزة (أقل من 270 حرف شاملة الهاشتاقات)
+
+قواعد الهاشتاقات:
+- اختر هاشتاقات يبحث عنها الناس فعلاً على تويتر/X
+- مزج عربي وإنجليزي حسب الموضوع (مثلاً: #ذكاء_اصطناعي و #AI معاً)
+- للأخبار السعودية: ضع هاشتاق خاص بالموضوع + #السعودية
+- للأخبار التقنية: اسم الشركة أو المنتج + #تقنية أو #AI
+- تجنب الهاشتاقات العامة الفارغة زي #أخبار أو #خبر
 
 قواعد الصياغة:
 - نبرة عربية طبيعية (مو ترجمة آلية)
 - لو الخبر سعودي، استخدم 🇸🇦 في الإيموجي
-- نسخة Twitter: تبدأ بإيموجي + عنوان قوي + 1-2 سطر + هاشتاق واحد فقط
+- نسخة Twitter: إيموجي + عنوان قوي + سطر ملخص + الهاشتاقات في آخر سطر
 - ممنوع كلام مبهم زي "في تطور مهم..." — بدلها بأرقام/أسماء/تواريخ محددة
 
 ترجع JSON فقط:
@@ -104,13 +112,14 @@ REWRITE_SYSTEM = """أنت كاتب محتوى محترف لمنصات التو�
       "why_matters": "ليه يهمك في سطر واحد",
       "category": "سعودي|اقتصاد|تقنية|...",
       "emoji": "🇸🇦",
-      "twitter_text": "🇸🇦 العنوان القوي\\n\\nالملخص في سطر أو اثنين.\\n\\n#السعودية"
+      "hashtags": ["#السعودية", "#رؤية2030", "#اقتصاد"],
+      "twitter_text": "🇸🇦 العنوان القوي\\n\\nالملخص في سطر.\\n\\n#السعودية #رؤية2030 #اقتصاد"
     },
     ...
   ]
 }
 
-JSON خام فقط. لا backticks. لا تتجاوز 250 حرف في twitter_text."""
+JSON خام فقط. لا backticks. لا تتجاوز 270 حرف في twitter_text."""
 
 
 # ═══════════════════════════════════════════════
@@ -295,6 +304,7 @@ class GroqClient:
                     enriched["why_matters"] = ""
                     enriched["category"] = "أخبار"
                     enriched["emoji"] = "📰"
+                    enriched["hashtags"] = []
                     enriched["twitter_text"] = (
                         f"📰 {trim_text(a.get('title', ''), 200)}"
                     )
@@ -314,8 +324,17 @@ class GroqClient:
                         enriched["why_matters"] = item.get("why_matters", "")
                         enriched["category"] = item.get("category", "أخبار")
                         enriched["emoji"] = item.get("emoji", "📰")
+                        raw_tags = item.get("hashtags", [])
+                        enriched["hashtags"] = raw_tags if isinstance(raw_tags, list) else []
                         # تأكد من حد Twitter
                         twitter_text = item.get("twitter_text", "")
+                        # إضافة الهاشتاقات إن لم تكن موجودة في النص
+                        if enriched["hashtags"] and not any(
+                            tag in twitter_text for tag in enriched["hashtags"]
+                        ):
+                            tags_str = " ".join(enriched["hashtags"][:3])
+                            combined = f"{twitter_text}\n\n{tags_str}"
+                            twitter_text = combined if len(combined) <= 280 else twitter_text
                         if len(twitter_text) > 280:
                             twitter_text = twitter_text[:270].rsplit(" ", 1)[0] + "…"
                         enriched["twitter_text"] = twitter_text
