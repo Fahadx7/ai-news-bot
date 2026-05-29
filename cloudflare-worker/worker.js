@@ -172,7 +172,7 @@ async function createGuidHash(feedId, item) {
 
 // ─── Translate ────────────────────────────────────────────────────────────────
 
-const GROQ_MODELS = ["llama-3.1-8b-instant"];
+const GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"];
 
 const SYSTEM_PROMPT = `أنت محرر قناة تقنية سعودية. ترجم أخبار التقنية من الإنجليزي للعربي بأسلوب المدونين السعوديين مثل السبع، أياد الحمود، فيصل سيف.
 
@@ -309,15 +309,15 @@ async function runPipeline(env) {
   const toTranslate = [];
   for (const item of newItems.sort((a, b) => b.feed.priority - a.feed.priority)) {
     const count = feedCounts[item.feed.id] || 0;
-    if (count >= 2) continue;
+    if (count >= 3) continue;
     feedCounts[item.feed.id] = count + 1;
     toTranslate.push(item);
-    if (toTranslate.length >= 6) break;
+    if (toTranslate.length >= 15) break;
   }
 
   const translated = [];
-  for (let i = 0; i < toTranslate.length; i += 2) {
-    const batch = toTranslate.slice(i, i + 2);
+  for (let i = 0; i < toTranslate.length; i += 3) {
+    const batch = toTranslate.slice(i, i + 3);
     const results = await Promise.all(batch.map(async ({ feed, item, guid_hash }) => {
       try {
         const translation = await translateArticle(item, feed, env);
