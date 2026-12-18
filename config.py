@@ -14,10 +14,10 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 # ═══ نماذج Groq ═══
+# Groq أوقف llama-3.3-70b-versatile و llama-3.1-8b-instant في 2026-08-16 (و mixtral في 2025-03-20)
 GROQ_MODELS = [
-    os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
-    "llama-3.1-8b-instant",
-    "mixtral-8x7b-32768",
+    os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+    "openai/gpt-oss-20b",
 ]
 
 # ═══ إعدادات الجلب ═══

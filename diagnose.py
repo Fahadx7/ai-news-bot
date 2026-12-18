@@ -152,12 +152,13 @@ def check_python_bot_logic():
     if os.path.exists(config_path):
         with open(config_path) as f:
             content = f.read()
+        retired = [m for m in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768") if m in content]
+        if retired:
+            warn(f"config.py: نماذج أوقفها Groq: {retired}")
+            info("  → استخدم: openai/gpt-oss-120b, openai/gpt-oss-20b")
+            record("warn", f"Groq models retired: {retired}")
         if "openai/gpt-oss-120b" in content:
-            warn("config.py: النموذج 'openai/gpt-oss-120b' غير معروف في Groq")
-            info("  → النماذج الصحيحة: llama-3.3-70b-versatile, llama-3.1-8b-instant, mixtral-8x7b-32768")
-            record("warn", "Groq fallback model قد يكون خاطئاً: openai/gpt-oss-120b")
-        if "llama-3.3-70b-versatile" in content:
-            ok("النموذج الأساسي: llama-3.3-70b-versatile")
+            ok("النموذج الأساسي: openai/gpt-oss-120b")
 
     # فحص news_fetcher — هل feedparser=None يكسر الجلب؟
     fetcher_path = os.path.join(base, "news_fetcher.py")
@@ -208,7 +209,7 @@ def check_worker_static():
             ok(f"Worker GROQ_MODELS: {models}")
             if len(models) == 1:
                 warn("Worker: نموذج Groq واحد فقط — لا fallback")
-                info("  → اضف: 'llama-3.3-70b-versatile', 'mixtral-8x7b-32768'")
+                info("  → اضف: 'openai/gpt-oss-20b'")
                 record("warn", "Worker: GROQ_MODELS يحتوي نموذجاً واحداً بدون fallback")
 
     # ─── feeds table check ───
@@ -350,9 +351,8 @@ def check_groq_api():
         return
 
     models = [
-        "llama-3.3-70b-versatile",
-        "llama-3.1-8b-instant",
-        "openai/gpt-oss-120b",   # قد يكون خاطئاً
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
     ]
     for model in models:
         try:

@@ -107,8 +107,8 @@ Cache TTL is 30 minutes (`CACHE_TTL = 1800`). Commands call `GroqClient.generate
 
 ### Groq LLM Details
 
-- **Primary model**: `llama-3.3-70b-versatile` (or `GROQ_MODEL` env var)
-- **Fallback chain**: `llama-3.1-8b-instant` → `openai/gpt-oss-120b`
+- **Primary model**: `openai/gpt-oss-120b` (or `GROQ_MODEL` env var)
+- **Fallback chain**: `openai/gpt-oss-20b` (Groq shut down the llama-3.x models on 2026-08-16)
 - **Curation**: JSON response `{"selected": ["id1", "id2", ...]}`
 - **Rewriting**: JSON response `{"items": [{id, title, summary, why_matters, category, emoji, twitter_text}]}`
 - **Batch sizes**: Curation = 8 articles/call, Rewrite = 4 articles/call
@@ -194,7 +194,7 @@ Cloudflare Rate Limiter binding `API_LIMITER`: 100 req/60s per IP.
 | `GROQ_API_KEY` | env | Required. Groq API key |
 | `TELEGRAM_BOT_TOKEN` | env | Required. Bot token from @BotFather |
 | `TELEGRAM_CHAT_ID` | env | Required. Target channel/chat ID |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Primary Groq model (env override) |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Primary Groq model (env override) |
 | `PARALLEL_WORKERS` | 18 | Concurrent RSS fetch threads |
 | `FETCH_TIMEOUT` | 25s | Per-source HTTP timeout |
 | `SOURCE_RETRIES` | 1 | Retries per failed source |

@@ -154,6 +154,11 @@ class GroqClient:
                 "max_tokens": max_tokens,
                 "response_format": {"type": "json_object"},
             }
+            if model.startswith("openai/gpt-oss"):
+                # نماذج gpt-oss تفكّر قبل الرد: نقلل التفكير ونترك مساحة للـ JSON
+                body["reasoning_effort"] = "low"
+                body["include_reasoning"] = False
+                body["max_tokens"] = max(max_tokens, 1500)
             size = payload_size_kb(body)
 
             try:
