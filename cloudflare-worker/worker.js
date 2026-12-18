@@ -172,7 +172,9 @@ async function createGuidHash(feedId, item) {
 
 // ─── Translate ────────────────────────────────────────────────────────────────
 
-const GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"];
+// Groq shut down llama-3.3-70b-versatile and llama-3.1-8b-instant on 2026-08-16 (mixtral on 2025-03-20).
+// Replacements recommended by Groq: https://console.groq.com/docs/deprecations
+const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
 
 const SYSTEM_PROMPT = `أنت محرر قناة تقنية سعودية. ترجم أخبار التقنية من الإنجليزي للعربي بأسلوب المدونين السعوديين مثل السبع، أياد الحمود، فيصل سيف.
 
@@ -224,16 +226,32 @@ async function translateArticle(item, feed, env) {
 
   for (const model of GROQ_MODELS) {
     try {
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      const body = {
+        model,
+        messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: userPrompt }],
+        temperature: 0.7,
+        // gpt-oss models reason before answering; keep it short and leave room for the JSON
+        max_tokens: 1500,
+        reasoning_effort: "low",
+        include_reasoning: false,
+        response_format: { type: "json_object" }
+      };
+      const call = (b) => fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: userPrompt }],
-          temperature: 0.7, max_tokens: 800, response_format: { type: "json_object" }
-        })
+        body: JSON.stringify(b)
       });
-      if (!response.ok) { if (response.status === 401) return null; continue; }
+      let response = await call(body);
+      if (response.status === 400) {
+        // if JSON mode is refused, retry once without it; extractJson() handles plain text
+        delete body.response_format;
+        response = await call(body);
+      }
+      if (!response.ok) {
+        console.error(`[groq] ${model} HTTP ${response.status}`);
+        if (response.status === 401) return null;
+        continue;
+      }
       const data = await response.json();
       const content = data.choices?.[0]?.message?.content;
       if (!content) continue;
