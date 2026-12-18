@@ -179,7 +179,7 @@ The single `worker.js` file contains everything:
 
 Each run takes 20 active feeds in fair rotation: `ORDER BY COALESCE(last_fetched_at,0) - priority*1800` (the longest-waiting feed first, priority = 30 min head start per point). A failed fetch still sets `last_fetched_at`, and a feed is switched off (`active = 0`) after `FEED_MAX_ERRORS` (96) failures in a row. `FEED_FIXES` holds one-time, idempotent feed repairs applied at the start of each run.
 
-`categorize()` decides the article category: whole-word Saudi terms (`SAUDI_RE`) or the LLM's `region === "SA"` → `saudi`; economy terms → `economy`; a non-Saudi story from a feed filed as `saudi` → `global`; otherwise the feed's category. URLs are removed before matching, and `stripHtml()` decodes `&lt;…&gt;` before removing tags, so image URLs never reach the summary.
+`categorize()` decides the article category: whole-word Saudi terms (`SAUDI_RE`), or the LLM's `region === "SA"` on a feed filed as `saudi`, → `saudi`; economy terms → `economy`; a non-Saudi story from a feed filed as `saudi` → `global`; otherwise the feed's category. URLs are removed before matching, and `stripHtml()` decodes `&lt;…&gt;` before removing tags, so image URLs never reach the summary.
 
 ### CORS
 

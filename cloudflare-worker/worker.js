@@ -204,7 +204,9 @@ const ECONOMY_RE = /\b(funding|ipo|acquisitions?|valuation|revenue|earnings)\b|Ø
 
 function categorize(title, summary, feedCategory, llmRegion) {
   const text = `${title} ${summary}`.replace(/https?:\/\/\S+/g, " ");
-  if (SAUDI_RE.test(text) || llmRegion === "SA") return "saudi";
+  // the model's region is trusted only for feeds that are Saudi to begin with: on global
+  // AI feeds it has marked plain Google posts as "SA", so there a Saudi term must appear
+  if (SAUDI_RE.test(text) || (feedCategory === "saudi" && llmRegion === "SA")) return "saudi";
   if (ECONOMY_RE.test(text)) return "economy";
   // general Arabic news channels are filed as "saudi" feeds; a story of theirs that
   // isn't about Saudi Arabia (Iran, Gaza, US politicsâ€¦) belongs under global
