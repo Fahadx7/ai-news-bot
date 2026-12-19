@@ -1,4 +1,4 @@
-// fahadai-news worker — v9.4 (fix: null-safe DOM refs, explicit CI deploy)
+// fahadai-news worker — v9.5 (fix: Saudi category false matches, fair feed rotation, dead feeds)
 // الواجهة الإخبارية الجديدة مدمجة مباشرة في الـ Worker
 
 // ─── Utils ───────────────────────────────────────────────────────────────────
@@ -11,8 +11,10 @@ async function sha256(text) {
 
 function stripHtml(text) {
   if (!text) return "";
-  return text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  // decode escaped tags first (some feeds, e.g. Google's blog, send "&lt;img src=…&gt;"),
+  // then remove every tag, so image URLs never leak into the summary text
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
     .replace(/\s+/g, " ").trim();
 }
 
@@ -195,10 +197,20 @@ const SYSTEM_PROMPT = `أنت محرر قناة تقنية سعودية. ترج�
 
 - أرجع JSON فقط، بدون شرح`;
 
-function categorize(title, summary, feedCategory) {
-  const text = (title + " " + summary).toLowerCase();
-  if (/saudi|سعود|kingdom|humain|sdaia|neom|aramco|pif|vision 2030|رؤية 2030|leap|سدايا|نيوم/i.test(text)) return "saudi";
-  if (/funding|ipo|acquisition|valuation|billion|million|revenue|earnings|تمويل|استحواذ/i.test(text)) return "economy";
+// English terms need whole-word matches: the old pattern matched "leap" inside
+// "googleapis.com" and "kingdom" inside "United Kingdom", so Google AI posts landed under Saudi.
+const SAUDI_RE = /\b(saudi|ksa|humain|sdaia|neom|aramco|pif|tadawul|vision 2030|leap ?20\d\d)\b|سعود|رؤية 2030|سدايا|نيوم|أرامكو|تداول/i;
+const ECONOMY_RE = /\b(funding|ipo|acquisitions?|valuation|revenue|earnings)\b|تمويل|استحواذ/i;
+
+function categorize(title, summary, feedCategory, llmRegion) {
+  const text = `${title} ${summary}`.replace(/https?:\/\/\S+/g, " ");
+  // the model's region is trusted only for feeds that are Saudi to begin with: on global
+  // AI feeds it has marked plain Google posts as "SA", so there a Saudi term must appear
+  if (SAUDI_RE.test(text) || (feedCategory === "saudi" && llmRegion === "SA")) return "saudi";
+  if (ECONOMY_RE.test(text)) return "economy";
+  // general Arabic news channels are filed as "saudi" feeds; a story of theirs that
+  // isn't about Saudi Arabia (Iran, Gaza, US politics…) belongs under global
+  if (feedCategory === "saudi") return "global";
   return feedCategory || "ai";
 }
 
@@ -282,10 +294,41 @@ function extractJson(text) {
 
 // ─── Pipeline ─────────────────────────────────────────────────────────────────
 
+const FEED_MAX_ERRORS = 96;
+
+// One-time feed repairs, applied idempotently at the start of each run (each UPDATE only
+// matches while the old URL is still there). These 10 Saudi feeds never succeeded once.
+// Outlets with a known site move to a Google News search for that site; YouTube channels
+// with a wrong ID, or that duplicate a working feed, are switched off.
+const FEED_FIXES = [
+  { id: 76,  from: "https://www.alriyadh.com/file/rss/saudi.xml", to: "https://news.google.com/rss/search?q=site:alriyadh.com&hl=ar&gl=SA&ceid=SA:ar" },
+  { id: 80,  from: "https://www.aleqt.com/rss/economy.xml",       to: "https://news.google.com/rss/search?q=site:aleqt.com&hl=ar&gl=SA&ceid=SA:ar" },
+  { id: 128, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCQ2KKpEpJ4qBnzMjf7L8oZw", to: "https://news.google.com/rss/search?q=site:ajel.sa&hl=ar&gl=SA&ceid=SA:ar" },
+  { id: 112, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCEOlfgMXfNWKBaEhMtzUFhg", off: true }, // SDAIA: Google News - SDAIA covers it
+  { id: 113, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCQNTZ6jPoCxvpBI3mGxNSnQ", off: true }, // Vision 2030: Google News - رؤية 2030 covers it
+  { id: 125, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCSwwh63YlnnZ-O-RpA4j2ig", off: true }, // الإخبارية: wrong channel ID
+  { id: 126, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCh3wzNCSEC3MdPnQbQiicpw", off: true }, // قناة السعودية: wrong channel ID
+  { id: 127, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCRSDe6FmFf8L7s9Lt6Ny3VQ", off: true }, // روتانا خليجية: entertainment
+  { id: 129, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCD2YO8e3whpDp9NIKApB35w", off: true }, // الحدث: wrong channel ID
+  { id: 131, from: "https://www.youtube.com/feeds/videos.xml?channel_id=UCsf5rvPmsclI3oCmXFt2bjQ", off: true }  // سكاي نيوز عربية: feed 121 covers it
+];
+
+async function applyFeedFixes(env) {
+  const stmts = FEED_FIXES.map(f => f.off
+    ? env.DB.prepare(`UPDATE feeds SET active = 0 WHERE id = ? AND url = ? AND active = 1`).bind(f.id, f.from)
+    : env.DB.prepare(`UPDATE feeds SET url = ?, error_count = 0, etag = NULL, last_modified = NULL WHERE id = ? AND url = ?`).bind(f.to, f.id, f.from));
+  try { await env.DB.batch(stmts); } catch (err) { console.error("[feeds] fixes failed", err); }
+}
+
 async function runPipeline(env) {
   const stats = { fetched: 0, new: 0, translated: 0, inserted: 0, errors: 0 };
+  await applyFeedFixes(env);
   const feedsResult = await env.DB.prepare(
-    `SELECT id, name, url, category, region, priority, etag, last_modified, last_fetched_at, error_count, active FROM feeds WHERE active = 1 ORDER BY priority DESC, last_fetched_at ASC LIMIT 20`
+    // Fair rotation: the feed waiting longest goes first, with priority as a head start
+    // (30 min per point). The old "priority DESC, last_fetched_at ASC" let 10 dead
+    // high-priority feeds (never fetched, so NULL sorted first) take half the slots of every
+    // run, and feeds of priority 8 or lower were never reached.
+    `SELECT id, name, url, category, region, priority, etag, last_modified, last_fetched_at, error_count, active FROM feeds WHERE active = 1 ORDER BY COALESCE(last_fetched_at, 0) - priority * 1800 ASC LIMIT 20`
   ).all();
   const feeds = feedsResult.results;
   if (!feeds.length) return stats;
@@ -296,7 +339,9 @@ async function runPipeline(env) {
 
   const feedUpdates = feedResults => feedResults.map(result =>
     result.error
-      ? env.DB.prepare(`UPDATE feeds SET error_count = error_count + 1 WHERE id = ?`).bind(result.feed.id)
+      // a failed fetch also moves the feed to the back of the queue; after
+      // FEED_MAX_ERRORS failures in a row (about 4 days) it is switched off
+      ? env.DB.prepare(`UPDATE feeds SET last_fetched_at = ?, error_count = error_count + 1, active = CASE WHEN error_count + 1 >= ${FEED_MAX_ERRORS} THEN 0 ELSE active END WHERE id = ?`).bind(now, result.feed.id)
       : env.DB.prepare(`UPDATE feeds SET last_fetched_at = ?, last_success_at = ?, error_count = 0 WHERE id = ?`).bind(now, now, result.feed.id)
   );
 
@@ -356,7 +401,7 @@ async function runPipeline(env) {
           summary: item.summary.slice(0, 500), translated_summary: translation.summary,
           tweet_text: translation.tweet, image_url: image_url || undefined,
           video_url: videoUrl, media_type: videoUrl ? "video" : "article",
-          category: categorize(item.title, item.summary, feed.category),
+          category: categorize(item.title, item.summary, feed.category, translation.region),
           region: translation.region || feed.region, company: translation.company,
           hashtags: JSON.stringify(translation.hashtags || []),
           importance: translation.importance || 5, published_at: item.published
